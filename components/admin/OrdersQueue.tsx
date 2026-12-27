@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Spinner, StatusBadge, TypeBadge } from "@/components/ui";
 import { api } from "@/lib/client/api";
 import { fmtMoney, STATUS_LABEL, SUGAR_LABEL, TYPE_LABEL } from "@/lib/labels";
-import { formatDateTime, relativeMinutes } from "@/lib/time";
+import { addDaysToDateStr, formatDateTime, localDateStr, relativeMinutes } from "@/lib/time";
 import { ORDER_STATUSES, ORDER_TYPES, type Order, type OrderStatus } from "@/lib/types";
 
 const NEXT: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
@@ -42,12 +42,14 @@ interface Resp {
 export function OrdersQueue({ pin, onCounts }: { pin: string; onCounts: (n: number) => void }) {
   const [type, setType] = useState<string>("all");
   const [status, setStatus] = useState<string>("active");
+  const [date, setDate] = useState<string>("");
   const [data, setData] = useState<Resp | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [sound, setSound] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
   const audio = useRef<AudioContext | null>(null);
   const lastServerTime = useRef<string | null>(null);
   const soundRef = useRef(sound);
@@ -55,9 +57,16 @@ export function OrdersQueue({ pin, onCounts }: { pin: string; onCounts: (n: numb
 
   useEffect(() => setSound(localStorage.getItem("adels:sound") === "1"), []);
 
+  const showHistoryTools = status === "delivered" || status === "cancelled" || status === "all";
+  const activeDate = showHistoryTools ? date : "";
+
   async function load() {
     try {
-      const qs = new URLSearchParams({ status, ...(type !== "all" ? { type } : {}) });
+      const qs = new URLSearchParams({
+        status,
+        ...(type !== "all" ? { type } : {}),
+        ...(activeDate ? { date: activeDate } : {}),
+      });
       const r = await api<Resp>(`/api/admin/orders?${qs}`, { adminPin: pin });
       const prev = lastServerTime.current;
       if (prev) {
@@ -83,7 +92,7 @@ export function OrdersQueue({ pin, onCounts }: { pin: string; onCounts: (n: numb
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type, status, pin]);
+  }, [type, status, activeDate, pin]);
 
   function toggleSound() {
     const next = !sound;
@@ -123,8 +132,59 @@ export function OrdersQueue({ pin, onCounts }: { pin: string; onCounts: (n: numb
     }
   }
 
+  async function deleteOrder(o: Order) {
+    if (!confirm(`حذف الطلب #${o.number} من السجل نهائياً؟ (لن يؤثر على نقاط الولاء)`)) return;
+    setBusyId(o.id);
+    try {
+      await api(`/api/admin/orders/${o.id}`, { method: "DELETE", adminPin: pin });
+      setToast(`تم حذف الطلب #${o.number} من السجل`);
+      await load();
+    } catch (e) {
+      setToast((e as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function clearHistory() {
+    const scope =
+      status === "delivered"
+        ? activeDate
+          ? `الطلبات المُسلَّمة بتاريخ ${activeDate}`
+          : "جميع الطلبات المُسلَّمة"
+        : status === "cancelled"
+          ? activeDate
+            ? `الطلبات الملغاة بتاريخ ${activeDate}`
+            : "جميع الطلبات الملغاة"
+          : activeDate
+            ? `الطلبات المنتهية بتاريخ ${activeDate}`
+            : "جميع الطلبات المنتهية (المُسلَّمة والملغاة)";
+    if (!confirm(`حذف ${scope} من السجل نهائياً؟ (الطلبات الجارية ونقاط الولاء لن تتأثر)`)) return;
+    setClearing(true);
+    try {
+      const qs = new URLSearchParams({
+        ...(status === "delivered" || status === "cancelled" ? { status } : {}),
+        ...(activeDate ? { date: activeDate } : {}),
+      });
+      const r = await api<{ deleted: number }>(`/api/admin/orders?${qs}`, { method: "DELETE", adminPin: pin });
+      setToast(r.deleted ? `تم حذف ${r.deleted} طلب من السجل 🗑` : "لا توجد طلبات منتهية للحذف");
+      await load();
+    } catch (e) {
+      setToast((e as Error).message);
+    } finally {
+      setClearing(false);
+    }
+  }
+
   const chip = (active: boolean) =>
     `chip ${active ? "border-brand-800 bg-brand-800 text-white" : "border-brand-200 bg-white text-brand-900"}`;
+
+  const today = localDateStr();
+  const yesterday = addDaysToDateStr(today, -1);
+  const finishedInView = (data?.orders ?? []).filter((o) => o.status === "delivered" || o.status === "cancelled");
+  const deliveredSum = (data?.orders ?? [])
+    .filter((o) => o.status === "delivered")
+    .reduce((s, o) => s + o.total, 0);
 
   return (
     <div className="space-y-4">
@@ -155,6 +215,41 @@ export function OrdersQueue({ pin, onCounts }: { pin: string; onCounts: (n: numb
           ))}
           <button className={chip(status === "all")} onClick={() => setStatus("all")}>الكل</button>
         </div>
+
+        {showHistoryTools && (
+          <div className="card flex flex-wrap items-center justify-between gap-2 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={chip(date === "")} onClick={() => setDate("")}>كل التواريخ</button>
+              <button className={chip(date === today)} onClick={() => setDate(today)}>اليوم</button>
+              <button className={chip(date === yesterday)} onClick={() => setDate(yesterday)}>أمس</button>
+              <input
+                type="date"
+                aria-label="تصفية حسب التاريخ"
+                className="min-h-10 rounded-full border-2 border-brand-200 bg-white px-3 text-sm font-bold text-brand-900 focus:border-brand-700 focus:outline-none"
+                value={date}
+                max={today}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {status === "delivered" && data && (
+                <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-extrabold text-emerald-900 ring-1 ring-emerald-200">
+                  {data.orders.length} طلب · {fmtMoney(deliveredSum)}
+                </span>
+              )}
+              {finishedInView.length > 0 && (
+                <button
+                  type="button"
+                  className="chip border-red-200 bg-red-50 text-red-800 hover:bg-red-100"
+                  disabled={clearing}
+                  onClick={clearHistory}
+                >
+                  🗑 مسح السجل ({finishedInView.length})
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {toast && (
@@ -240,7 +335,7 @@ export function OrdersQueue({ pin, onCounts }: { pin: string; onCounts: (n: numb
                   <span>{fmtMoney(o.total)}</span>
                 </div>
 
-                {!terminal && (
+                {!terminal ? (
                   <div className="space-y-2">
                     {next && (
                       <button className="btn-primary w-full min-h-14 text-lg" disabled={busyId === o.id} onClick={() => update(o, next.to)}>
@@ -260,6 +355,15 @@ export function OrdersQueue({ pin, onCounts }: { pin: string; onCounts: (n: numb
                       </button>
                     </div>
                   </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-ghost w-full min-h-11 text-sm text-red-700"
+                    disabled={busyId === o.id}
+                    onClick={() => deleteOrder(o)}
+                  >
+                    🗑 حذف من السجل
+                  </button>
                 )}
               </div>
             );

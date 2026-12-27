@@ -12,11 +12,22 @@ import { api } from "@/lib/client/api";
 import { useMenu, useOrders, usePolling } from "@/lib/client/hooks";
 import { cartFromOrder, reorderNotice } from "@/lib/client/reorder";
 import { customerCancelState, fmtMoney, SUGAR_LABEL } from "@/lib/labels";
-import { formatDateTime } from "@/lib/time";
+import { addDaysToDateStr, formatDateTime, localDateStr } from "@/lib/time";
 import type { Order, RecurringView } from "@/lib/types";
 
-function OrderCard({ order, onReorder, onCancel }: { order: Order; onReorder: () => void; onCancel: () => void }) {
+function OrderCard({
+  order,
+  onReorder,
+  onCancel,
+  onDelete,
+}: {
+  order: Order;
+  onReorder: () => void;
+  onCancel: () => void;
+  onDelete: () => void;
+}) {
   const cancel = customerCancelState(order);
+  const finished = order.status === "delivered" || order.status === "cancelled";
   return (
     <div className="card space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -51,10 +62,10 @@ function OrderCard({ order, onReorder, onCancel }: { order: Order; onReorder: ()
         <button className="btn-outline" onClick={onReorder}>🔁 أعد الطلب</button>
         {cancel.ok ? (
           <button className="btn-ghost text-red-700" onClick={onCancel}>إلغاء الطلب</button>
+        ) : finished ? (
+          <button className="btn-ghost text-red-700" onClick={onDelete}>🗑 حذف</button>
         ) : (
-          ["pending_approval", "new", "preparing", "out_for_delivery"].includes(order.status) && (
-            <span className="self-center text-center text-xs text-stone-500">{cancel.reason}</span>
-          )
+          <span className="self-center text-center text-xs text-stone-500">{cancel.reason}</span>
         )}
       </div>
     </div>
@@ -73,6 +84,7 @@ function Orders() {
     30000,
     [token]
   );
+  const [dateFilter, setDateFilter] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -104,25 +116,94 @@ function Orders() {
     orders.reload();
   }
 
+  async function removeOrder(o: Order) {
+    if (!confirm(`حذف الطلب #${o.number} من سجلك؟`)) return;
+    setErr(null);
+    try {
+      await api(`/api/orders/${o.id}`, { method: "DELETE", token });
+      setMsg(`تم حذف الطلب #${o.number} من السجل`);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    orders.reload();
+  }
+
+  async function clearHistory() {
+    if (!confirm("مسح جميع الطلبات المُسلَّمة والملغاة من سجلك؟ (الطلبات الجارية ونقاط الولاء لن تتأثر)")) return;
+    setErr(null);
+    try {
+      const r = await api<{ deleted: number }>("/api/orders", { method: "DELETE", token });
+      setMsg(r.deleted ? `تم مسح ${r.deleted} طلب من السجل 🗑` : "لا توجد طلبات منتهية للمسح");
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    orders.reload();
+  }
+
+  const allOrders = orders.data ?? [];
+  const finishedCount = allOrders.filter((o) => o.status === "delivered" || o.status === "cancelled").length;
+  const hasDelivered = allOrders.some((o) => o.status === "delivered");
+  const today = localDateStr();
+  const yesterday = addDaysToDateStr(today, -1);
+  const visibleOrders = dateFilter
+    ? allOrders.filter(
+        (o) =>
+          o.status === "delivered" &&
+          localDateStr(new Date(o.updatedAt)) === dateFilter
+      )
+    : allOrders;
+  const chip = (active: boolean) =>
+    `chip ${active ? "border-brand-800 bg-brand-800 text-white" : "border-brand-200 bg-white text-brand-900"}`;
+
   return (
     <div className="space-y-6">
       {msg && <Alert kind="success">{msg}</Alert>}
       {err && <Alert kind="error">{err}</Alert>}
 
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-extrabold text-brand-900">طلباتي</h1>
-          <a href="#recurring" className="text-sm font-bold text-brand-700 underline">الطلبات اليومية ↓</a>
+          <div className="flex items-center gap-3">
+            {finishedCount > 0 && (
+              <button type="button" className="text-sm font-bold text-red-700 underline" onClick={clearHistory}>
+                🗑 مسح السجل ({finishedCount})
+              </button>
+            )}
+            <a href="#recurring" className="text-sm font-bold text-brand-700 underline">الطلبات اليومية ↓</a>
+          </div>
         </div>
+
+        {hasDelivered && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button className={chip(dateFilter === "")} onClick={() => setDateFilter("")}>الكل</button>
+            <button className={chip(dateFilter === today)} onClick={() => setDateFilter(today)}>المُسلَّم اليوم</button>
+            <button className={chip(dateFilter === yesterday)} onClick={() => setDateFilter(yesterday)}>المُسلَّم أمس</button>
+            <input
+              type="date"
+              aria-label="تصفية الطلبات المسلمة حسب التاريخ"
+              className="min-h-10 rounded-full border-2 border-brand-200 bg-white px-3 text-sm font-bold text-brand-900 focus:border-brand-700 focus:outline-none"
+              value={dateFilter}
+              max={today}
+              onChange={(e) => setDateFilter(e.target.value)}
+            />
+          </div>
+        )}
+
         {orders.loading && !orders.data ? (
           <Spinner />
-        ) : !orders.data?.length ? (
+        ) : !visibleOrders.length ? (
           <div className="card text-center">
-            <p className="mb-3 text-lg font-bold">لا توجد طلبات بعد</p>
-            <Link href="/" className="btn-primary">اطلب الآن</Link>
+            <p className="mb-3 text-lg font-bold">{dateFilter ? "لا توجد طلبات مُسلَّمة في هذا التاريخ" : "لا توجد طلبات بعد"}</p>
+            {dateFilter ? (
+              <button className="btn-outline" onClick={() => setDateFilter("")}>عرض كل الطلبات</button>
+            ) : (
+              <Link href="/" className="btn-primary">اطلب الآن</Link>
+            )}
           </div>
         ) : (
-          orders.data.map((o) => <OrderCard key={o.id} order={o} onReorder={() => reorder(o)} onCancel={() => cancel(o)} />)
+          visibleOrders.map((o) => (
+            <OrderCard key={o.id} order={o} onReorder={() => reorder(o)} onCancel={() => cancel(o)} onDelete={() => removeOrder(o)} />
+          ))
         )}
       </section>
 

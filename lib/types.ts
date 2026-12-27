@@ -93,6 +93,8 @@ export interface Order {
   warnings: string[];
   /** Guard so loyalty cups are only ever counted once per order. */
   loyaltyAccrued: boolean;
+  /** Customer cleared this finished order from their own history (owner still sees it). */
+  hiddenByShop?: boolean;
   statusHistory: { status: OrderStatus; at: string }[];
   createdAt: string;
   updatedAt: string;

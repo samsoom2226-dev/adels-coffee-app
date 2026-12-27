@@ -16,10 +16,27 @@ export async function GET(req: Request) {
       const shop = requireShop(req, db);
       materializeRecurring(db);
       const orders = db.orders
-        .filter((o) => o.shopId === shop.id)
+        .filter((o) => o.shopId === shop.id && !o.hiddenByShop)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 60);
       return { orders };
+    })
+  );
+}
+
+/** Clear finished (delivered / cancelled) orders from this shop's history. */
+export async function DELETE(req: Request) {
+  return handle(() =>
+    mutate((db) => {
+      const shop = requireShop(req, db);
+      let deleted = 0;
+      for (const o of db.orders) {
+        if (o.shopId === shop.id && !o.hiddenByShop && (o.status === "delivered" || o.status === "cancelled")) {
+          o.hiddenByShop = true;
+          deleted++;
+        }
+      }
+      return { deleted };
     })
   );
 }

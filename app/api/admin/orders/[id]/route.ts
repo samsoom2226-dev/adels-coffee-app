@@ -38,3 +38,21 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     });
   });
 }
+
+/** Delete a single finished (delivered / cancelled) order from owner history. */
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return handle(() => {
+    requireAdmin(req);
+    return mutate((db) => {
+      const idx = db.orders.findIndex((o) => o.id === id);
+      if (idx === -1) throw new ApiError(404, "الطلب غير موجود");
+      const order = db.orders[idx];
+      if (order.status !== "delivered" && order.status !== "cancelled") {
+        throw new ApiError(409, "لا يمكن حذف طلب جارٍ — قم بتسليمه أو إلغائه أولاً");
+      }
+      db.orders.splice(idx, 1);
+      return { ok: true };
+    });
+  });
+}
