@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AdelsOwner" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#4E2C19</item>
+        <item name="colorPrimaryVariant">#2F1A0E</item>
+        <item name="colorSecondary">#F6BE45</item>
+        <item name="android:statusBarColor">#4E2C19</item>
+    </style>
+</resources>
