@@ -15,14 +15,16 @@ export function ShopsPanel({ pin }: { pin: string }) {
     30000,
     [pin]
   );
-  const [err, setErr] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
-  async function setApproved(s: ShopRow, approved: boolean) {
+  async function patchShop(s: ShopRow, body: { approved?: boolean; resetPin?: boolean }, okText?: string) {
+    setMsg(null);
     try {
-      await api(`/api/admin/shops/${s.id}`, { method: "PATCH", adminPin: pin, body: { approved } });
+      await api(`/api/admin/shops/${s.id}`, { method: "PATCH", adminPin: pin, body });
+      if (okText) setMsg({ kind: "success", text: okText });
       reload();
     } catch (e) {
-      setErr((e as Error).message);
+      setMsg({ kind: "error", text: (e as Error).message });
     }
   }
 
@@ -30,8 +32,8 @@ export function ShopsPanel({ pin }: { pin: string }) {
   if (!data) return <Spinner />;
   return (
     <div className="space-y-3">
-      {err && <Alert kind="error">{err}</Alert>}
-      <p className="text-sm text-stone-600">المحلات الجديدة تُعتمد تلقائياً عند تأكيد أول توصيل، أو يمكنك اعتمادها يدوياً هنا.</p>
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <p className="text-sm text-stone-600">المحلات الجديدة تُعتمد تلقائياً عند تأكيد أول توصيل، أو يمكنك اعتمادها أو إزالة رمزها السري هنا.</p>
       {data.map((s) => (
         <div key={s.id} className={`card space-y-2 ${s.approved ? "" : "border-s-8 border-amber-400"}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -47,11 +49,24 @@ export function ShopsPanel({ pin }: { pin: string }) {
             {s.lastOrderAt && <span>آخر طلب: {formatDateTime(s.lastOrderAt)}</span>}
             {s.hasPin && <span>🔒 رمز سري</span>}
           </div>
-          {s.approved ? (
-            <button className="btn-ghost min-h-11 text-sm" onClick={() => setApproved(s, false)}>إلغاء الاعتماد</button>
-          ) : (
-            <button className="btn-primary w-full" onClick={() => setApproved(s, true)}>✅ اعتماد المحل</button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {s.approved ? (
+              <button className="btn-ghost min-h-11 text-sm" onClick={() => patchShop(s, { approved: false })}>إلغاء الاعتماد</button>
+            ) : (
+              <button className="btn-primary flex-1" onClick={() => patchShop(s, { approved: true }, `تم اعتماد «${s.name}» ✅`)}>✅ اعتماد المحل</button>
+            )}
+            {s.hasPin && (
+              <button
+                className="btn-outline min-h-11 text-sm"
+                onClick={() =>
+                  confirm(`إزالة الرمز السري لمحل «${s.name}»؟ سيتمكن من الدخول برقمه مباشرة.`) &&
+                  patchShop(s, { resetPin: true }, `تمت إزالة الرمز السري لـ «${s.name}» 🔓`)
+                }
+              >
+                🔓 إزالة الرمز السري
+              </button>
+            )}
+          </div>
         </div>
       ))}
     </div>

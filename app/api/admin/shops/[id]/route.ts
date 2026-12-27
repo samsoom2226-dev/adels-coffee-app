@@ -7,13 +7,19 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const { id } = await params;
   return handle(async () => {
     requireAdmin(req);
-    const b = await readBody<{ approved: boolean }>(req);
+    const b = await readBody<{ approved?: boolean; resetPin?: boolean }>(req);
     return mutate((db) => {
       const shop = db.shops.find((s) => s.id === id);
       if (!shop) throw new ApiError(404, "المحل غير موجود");
-      if (b.approved) approveShop(db, shop);
-      else {
-        shop.approved = false;
+      if (b.approved !== undefined) {
+        if (b.approved) approveShop(db, shop);
+        else {
+          shop.approved = false;
+          shop.updatedAt = new Date().toISOString();
+        }
+      }
+      if (b.resetPin) {
+        shop.pinHash = null;
         shop.updatedAt = new Date().toISOString();
       }
       return { shop: publicShop(shop) };

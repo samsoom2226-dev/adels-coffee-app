@@ -113,6 +113,7 @@ export function SignIn() {
                     onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
                     autoFocus
                   />
+                  <p className="mt-1.5 text-sm text-stone-500">نسيت الرمز؟ اطلب من مقهى عادل إعادة تعيينه.</p>
                 </div>
               )}
               {error && <Alert kind="error">{error}</Alert>}
