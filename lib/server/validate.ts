@@ -1,7 +1,7 @@
 import "server-only";
 import { DEFAULT_LOYALTY_THRESHOLD } from "../config";
 import { isValidTimeStr } from "../time";
-import type { DB, Product, RecurringLine } from "../types";
+import { SUGAR_LEVELS, type DB, type Product, type RecurringLine, type SugarLevel } from "../types";
 import { ApiError, cleanText } from "./http";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,7 +59,8 @@ export function validateRecurringLines(db: DB, lines: unknown): RecurringLine[] 
     const qty = Math.floor(Number(l.qty));
     if (!Number.isFinite(qty) || qty < 1 || qty > 100) throw new ApiError(400, "الكمية غير صحيحة");
     const prev = merged.get(p.id);
-    merged.set(p.id, { productId: p.id, nameAr: p.nameAr, qty: (prev?.qty ?? 0) + qty });
+    const sugar: SugarLevel | undefined = l.sugar && SUGAR_LEVELS.includes(l.sugar) ? l.sugar : prev?.sugar;
+    merged.set(p.id, { productId: p.id, nameAr: p.nameAr, qty: (prev?.qty ?? 0) + qty, sugar });
   }
   return [...merged.values()];
 }

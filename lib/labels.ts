@@ -1,5 +1,19 @@
 import { CURRENCY, PREP_CUTOFF_MIN } from "./config";
-import type { Order, OrderStatus, OrderType } from "./types";
+import type { Order, OrderStatus, OrderType, SugarLevel } from "./types";
+
+export const SUGAR_LABEL: Record<SugarLevel, string> = {
+  none: "بدون سكر",
+  low: "سكر خفيف",
+  medium: "سكر وسط",
+  high: "سكر زيادة",
+};
+
+export const SUGAR_SHORT: Record<SugarLevel, string> = {
+  none: "بدون سكر",
+  low: "خفيف",
+  medium: "وسط",
+  high: "زيادة",
+};
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   pending_approval: "بانتظار الموافقة",

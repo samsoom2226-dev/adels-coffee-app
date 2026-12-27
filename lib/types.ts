@@ -19,6 +19,9 @@ export const ORDER_STATUSES: OrderStatus[] = [
 
 export const ORDER_TYPES: OrderType[] = ["instant", "scheduled", "recurring"];
 
+export type SugarLevel = "none" | "low" | "medium" | "high";
+export const SUGAR_LEVELS: SugarLevel[] = ["none", "low", "medium", "high"];
+
 export interface Product {
   id: string;
   nameAr: string;
@@ -65,6 +68,7 @@ export interface OrderLine {
   /** Cups paid for with earned loyalty rewards. */
   freeQty: number;
   loyaltyThreshold: number;
+  sugar?: SugarLevel;
 }
 
 export interface Order {
@@ -98,6 +102,7 @@ export interface RecurringLine {
   productId: string;
   qty: number;
   nameAr: string;
+  sugar?: SugarLevel;
 }
 
 export interface RecurringOrder {
@@ -158,5 +163,6 @@ export interface RecurringView extends RecurringOrder {
     available: boolean;
     removed: boolean;
     price: number | null;
+    sugar?: SugarLevel;
   }[];
 }

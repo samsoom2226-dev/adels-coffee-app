@@ -11,7 +11,7 @@ import { Alert, Spinner, StatusBadge, TypeBadge } from "@/components/ui";
 import { api } from "@/lib/client/api";
 import { useMenu, useOrders, usePolling } from "@/lib/client/hooks";
 import { cartFromOrder, reorderNotice } from "@/lib/client/reorder";
-import { customerCancelState, fmtMoney } from "@/lib/labels";
+import { customerCancelState, fmtMoney, SUGAR_LABEL } from "@/lib/labels";
 import { formatDateTime } from "@/lib/time";
 import type { Order, RecurringView } from "@/lib/types";
 
@@ -29,9 +29,10 @@ function OrderCard({ order, onReorder, onCancel }: { order: Order; onReorder: ()
       </div>
       <ul className="space-y-1">
         {order.lines.map((l) => (
-          <li key={l.productId} className="flex justify-between">
+          <li key={l.productId} className="flex justify-between gap-2">
             <span className="font-bold">
               {l.qty}× {l.nameAr}
+              {l.sugar && <span className="ms-1.5 rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-900">{SUGAR_LABEL[l.sugar]}</span>}
               {l.freeQty > 0 && <span className="ms-2 text-sm text-emerald-700">({l.freeQty} مجاني 🎁)</span>}
             </span>
             <span>{fmtMoney(l.unitPrice * (l.qty - l.freeQty))}</span>

@@ -1,12 +1,14 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import type { SugarLevel } from "@/lib/types";
 import { useSession } from "./SessionProvider";
 
 export interface CartLine {
   productId: string;
   qty: number;
   freeQty: number;
+  sugar?: SugarLevel;
 }
 
 interface Ctx {
@@ -15,6 +17,7 @@ interface Ctx {
   add: (productId: string, n?: number) => void;
   setQty: (productId: string, qty: number) => void;
   setFree: (productId: string, freeQty: number) => void;
+  setSugar: (productId: string, sugar: SugarLevel) => void;
   remove: (productId: string) => void;
   clear: () => void;
   replace: (lines: CartLine[]) => void;
@@ -53,7 +56,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const q = Math.max(0, Math.min(100, Math.floor(qty)));
       if (q === 0) return prev.filter((l) => l.productId !== productId);
       const exists = prev.some((l) => l.productId === productId);
-      if (!exists) return [...prev, { productId, qty: q, freeQty: 0 }];
+      if (!exists) return [...prev, { productId, qty: q, freeQty: 0, sugar: "medium" }];
       return prev.map((l) => (l.productId === productId ? { ...l, qty: q, freeQty: Math.min(l.freeQty, q) } : l));
     });
   }, []);
@@ -68,6 +71,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         setLines((prev) =>
           prev.map((l) => (l.productId === id ? { ...l, freeQty: Math.max(0, Math.min(l.qty, Math.floor(f))) } : l))
         ),
+      setSugar: (id, sugar) =>
+        setLines((prev) => prev.map((l) => (l.productId === id ? { ...l, sugar } : l))),
       remove: (id) => setLines((prev) => prev.filter((l) => l.productId !== id)),
       clear: () => setLines([]),
       replace: (ls) => setLines(ls),

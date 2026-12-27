@@ -13,7 +13,7 @@ export function cartFromOrder(order: Pick<Order, "lines">, products: Product[]) 
     const p = products.find((x) => x.id === l.productId);
     if (!p || p.isArchived) skipped.push(`${l.nameAr} (لم يعد في القائمة)`);
     else if (!p.isAvailable) skipped.push(`${p.nameAr} (نفد حالياً)`);
-    else lines.push({ productId: p.id, qty: l.qty, freeQty: 0 });
+    else lines.push({ productId: p.id, qty: l.qty, freeQty: 0, sugar: l.sugar ?? "medium" });
   }
   const changedPrice = order.lines.some((l) => {
     const p = products.find((x) => x.id === l.productId);

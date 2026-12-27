@@ -11,9 +11,9 @@ import { Alert, Spinner, Stepper } from "@/components/ui";
 import { api } from "@/lib/client/api";
 import { useLoyalty, useMenu } from "@/lib/client/hooks";
 import { MAX_SCHEDULE_DAYS, PREP_CUTOFF_MIN, SHOP_TZ } from "@/lib/config";
-import { fmtMoney } from "@/lib/labels";
+import { fmtMoney, SUGAR_SHORT } from "@/lib/labels";
 import { addDaysToDateStr, formatTimeOfDay, localDateStr, localTimeStr, zonedToUtc } from "@/lib/time";
-import type { OrderType } from "@/lib/types";
+import { SUGAR_LEVELS, type OrderType } from "@/lib/types";
 
 function defaultSlot() {
   // next quarter-hour at least cutoff+15 min ahead, in shop timezone
@@ -64,7 +64,7 @@ function Cart() {
         token: session!.token,
         body: {
           type,
-          lines: cart.lines.map((l) => ({ ...l, freeQty: useFree ? l.freeQty : 0 })),
+          lines: cart.lines.map((l) => ({ ...l, freeQty: useFree ? l.freeQty : 0, sugar: l.sugar ?? "medium" })),
           scheduledDate: date,
           scheduledTime: time,
           recurring: { timeOfDay: recTime, days },
@@ -111,35 +111,63 @@ function Cart() {
       )}
 
       <div className="space-y-3">
-        {rows.map(({ line, product, freeAvail, problem }) => (
-          <div key={line.productId} className={`card ${problem ? "ring-2 ring-red-300" : ""}`}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-lg font-extrabold">{product?.nameAr ?? "صنف محذوف"}</div>
-                {product && <div className="font-bold text-brand-700">{fmtMoney(product.price)} × {line.qty}</div>}
-                {problem && <div className="font-bold text-red-700">⚠️ {problem}</div>}
+        {rows.map(({ line, product, freeAvail, problem }) => {
+          const sugar = line.sugar ?? "medium";
+          return (
+            <div key={line.productId} className={`card ${problem ? "ring-2 ring-red-300" : ""}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-lg font-extrabold">{product?.nameAr ?? "صنف محذوف"}</div>
+                  {product && <div className="font-bold text-brand-700">{fmtMoney(product.price)} × {line.qty}</div>}
+                  {problem && <div className="font-bold text-red-700">⚠️ {problem}</div>}
+                </div>
+                {problem ? (
+                  <button className="btn-danger min-h-11 px-4" onClick={() => cart.remove(line.productId)}>إزالة</button>
+                ) : (
+                  <Stepper value={line.qty} onChange={(v) => cart.setQty(line.productId, v)} />
+                )}
               </div>
-              {problem ? (
-                <button className="btn-danger min-h-11 px-4" onClick={() => cart.remove(line.productId)}>إزالة</button>
-              ) : (
-                <Stepper value={line.qty} onChange={(v) => cart.setQty(line.productId, v)} />
+              {!problem && (
+                <div className="mt-3 space-y-1.5">
+                  <div className="text-xs font-bold text-stone-500">مستوى السكر</div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {SUGAR_LEVELS.map((lvl) => {
+                      const active = sugar === lvl;
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => cart.setSugar(line.productId, lvl)}
+                          className={`min-h-10 rounded-xl px-1.5 text-sm font-bold ring-2 transition ${
+                            active
+                              ? "bg-brand-800 text-white ring-brand-800"
+                              : "bg-brand-50 text-brand-900 ring-brand-200 hover:bg-brand-100"
+                          }`}
+                        >
+                          {SUGAR_SHORT[lvl]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {useFree && !problem && freeAvail > 0 && (
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-emerald-50 p-2 ps-3 ring-1 ring-emerald-200">
+                  <div className="text-sm font-bold text-emerald-900">
+                    🎁 أكواب مجانية ({Math.min(freeAvail, line.qty)} متاح)
+                  </div>
+                  <Stepper
+                    value={line.freeQty}
+                    max={Math.min(freeAvail, line.qty)}
+                    onChange={(v) => cart.setFree(line.productId, v)}
+                    label="أكواب مجانية"
+                  />
+                </div>
               )}
             </div>
-            {useFree && !problem && freeAvail > 0 && (
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-emerald-50 p-2 ps-3 ring-1 ring-emerald-200">
-                <div className="text-sm font-bold text-emerald-900">
-                  🎁 أكواب مجانية ({Math.min(freeAvail, line.qty)} متاح)
-                </div>
-                <Stepper
-                  value={line.freeQty}
-                  max={Math.min(freeAvail, line.qty)}
-                  onChange={(v) => cart.setFree(line.productId, v)}
-                  label="أكواب مجانية"
-                />
-              </div>
-            )}
-          </div>
-        ))}
+          );
+        })}
         <Link href="/" className="btn-ghost w-full">+ أضف أصنافاً أخرى</Link>
       </div>
 

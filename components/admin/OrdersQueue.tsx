@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Spinner, StatusBadge, TypeBadge } from "@/components/ui";
 import { api } from "@/lib/client/api";
-import { fmtMoney, STATUS_LABEL, TYPE_LABEL } from "@/lib/labels";
+import { fmtMoney, STATUS_LABEL, SUGAR_LABEL, TYPE_LABEL } from "@/lib/labels";
 import { formatDateTime, relativeMinutes } from "@/lib/time";
 import { ORDER_STATUSES, ORDER_TYPES, type Order, type OrderStatus } from "@/lib/types";
 
@@ -216,13 +216,18 @@ export function OrdersQueue({ pin, onCounts }: { pin: string; onCounts: (n: numb
                   )}
                 </div>
 
-                <ul className="space-y-1 text-lg">
+                <ul className="space-y-1.5 text-lg">
                   {o.lines.map((l) => (
-                    <li key={l.productId} className="flex justify-between">
+                    <li key={l.productId} className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-extrabold">
                         {l.qty}× {l.nameAr}
                         {l.freeQty > 0 && <span className="ms-2 text-sm text-emerald-700">({l.freeQty} مجاني)</span>}
                       </span>
+                      {l.sugar && (
+                        <span className="rounded-full bg-brand-100 px-3 py-0.5 text-sm font-bold text-brand-900">
+                          {SUGAR_LABEL[l.sugar]}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>

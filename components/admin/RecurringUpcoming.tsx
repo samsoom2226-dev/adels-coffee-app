@@ -3,6 +3,7 @@
 import { Alert, Spinner } from "@/components/ui";
 import { api } from "@/lib/client/api";
 import { usePolling } from "@/lib/client/hooks";
+import { SUGAR_LABEL } from "@/lib/labels";
 import { DAY_SHORT_AR, formatDateStr, formatTimeOfDay, relativeMinutes } from "@/lib/time";
 import type { RecurringView } from "@/lib/types";
 
@@ -45,6 +46,7 @@ export function RecurringUpcoming({ pin }: { pin: string }) {
             {r.lineInfo.map((l) => (
               <li key={l.productId} className={`rounded-xl px-3 py-1 font-bold ${l.available ? "bg-brand-50" : "bg-red-50 text-red-700 line-through"}`}>
                 {l.qty}× {l.nameAr}
+                {l.sugar && <span className="ms-1 text-xs text-brand-700">({SUGAR_LABEL[l.sugar]})</span>}
               </li>
             ))}
           </ul>

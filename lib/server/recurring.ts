@@ -48,6 +48,7 @@ export function materializeRecurring(db: DB, now = Date.now()) {
           qty: l.qty,
           freeQty: 0,
           loyaltyThreshold: p.loyaltyThreshold,
+          sugar: l.sugar,
         });
     }
     if (!lines.length) {
@@ -123,6 +124,7 @@ export function recurringView(db: DB, rec: RecurringOrder, now = Date.now()): Re
         removed: !p || p.isArchived,
         available: !!p && !p.isArchived && p.isAvailable,
         price: p && !p.isArchived ? p.price : null,
+        sugar: l.sugar,
       };
     }),
   };

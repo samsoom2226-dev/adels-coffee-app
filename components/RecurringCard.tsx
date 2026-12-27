@@ -5,7 +5,7 @@ import { DayPicker } from "@/components/DayPicker";
 import { Alert, Stepper } from "@/components/ui";
 import { api } from "@/lib/client/api";
 import { PREP_CUTOFF_MIN } from "@/lib/config";
-import { fmtMoney } from "@/lib/labels";
+import { fmtMoney, SUGAR_LABEL } from "@/lib/labels";
 import { DAY_SHORT_AR, formatDateStr, formatTimeOfDay } from "@/lib/time";
 import type { RecurringView } from "@/lib/types";
 
@@ -21,7 +21,9 @@ export function RecurringCard({
   const [editing, setEditing] = useState(false);
   const [time, setTime] = useState(rec.timeOfDay);
   const [days, setDays] = useState(rec.days);
-  const [lines, setLines] = useState(rec.lineInfo.filter((l) => !l.removed).map((l) => ({ productId: l.productId, qty: l.qty, nameAr: l.nameAr })));
+  const [lines, setLines] = useState(
+    rec.lineInfo.filter((l) => !l.removed).map((l) => ({ productId: l.productId, qty: l.qty, nameAr: l.nameAr, sugar: l.sugar }))
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -71,8 +73,11 @@ export function RecurringCard({
 
       <ul className="space-y-1">
         {rec.lineInfo.map((l) => (
-          <li key={l.productId} className={`flex justify-between ${l.available ? "" : "text-red-700"}`}>
-            <span className="font-bold">{l.qty}× {l.nameAr}</span>
+          <li key={l.productId} className={`flex justify-between gap-2 ${l.available ? "" : "text-red-700"}`}>
+            <span className="font-bold">
+              {l.qty}× {l.nameAr}
+              {l.sugar && <span className="ms-1.5 rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-900">{SUGAR_LABEL[l.sugar]}</span>}
+            </span>
             {!l.available && <span className="text-sm font-bold">{l.removed ? "حُذف من القائمة" : "نفد — سيُتخطى"}</span>}
           </li>
         ))}

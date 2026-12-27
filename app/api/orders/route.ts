@@ -7,7 +7,7 @@ import { createOrderRecord } from "@/lib/server/orders";
 import { materializeRecurring, protectTodayAfterChange, recurringView } from "@/lib/server/recurring";
 import { validateDays, validateTime } from "@/lib/server/validate";
 import { isValidDateStr, isValidTimeStr, zonedToUtc } from "@/lib/time";
-import { ORDER_TYPES, type OrderLine, type OrderType, type RecurringOrder } from "@/lib/types";
+import { ORDER_TYPES, SUGAR_LEVELS, type OrderLine, type OrderType, type RecurringOrder, type SugarLevel } from "@/lib/types";
 
 /** Shop's order history (also lazily generates due recurring orders). */
 export async function GET(req: Request) {
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
 
 interface Body {
   type: OrderType;
-  lines: { productId: string; qty: number; freeQty?: number }[];
+  lines: { productId: string; qty: number; freeQty?: number; sugar?: SugarLevel }[];
   scheduledDate?: string;
   scheduledTime?: string;
   recurring?: { timeOfDay: string; days: number[] };
@@ -44,15 +44,17 @@ export async function POST(req: Request) {
       if (!Array.isArray(b.lines) || !b.lines.length) throw new ApiError(400, "السلة فارغة");
 
       // Merge duplicate lines and validate quantities.
-      const merged = new Map<string, { qty: number; freeQty: number }>();
+      const merged = new Map<string, { qty: number; freeQty: number; sugar: SugarLevel }>();
       for (const l of b.lines) {
         const qty = Math.floor(Number(l.qty));
         const free = Math.floor(Number(l.freeQty ?? 0));
         if (!Number.isFinite(qty) || qty < 1 || qty > 100) throw new ApiError(400, "الكمية غير صحيحة");
         if (!Number.isFinite(free) || free < 0) throw new ApiError(400, "عدد الأكواب المجانية غير صحيح");
-        const m = merged.get(l.productId) ?? { qty: 0, freeQty: 0 };
+        const sugar: SugarLevel = l.sugar && SUGAR_LEVELS.includes(l.sugar) ? l.sugar : "medium";
+        const m = merged.get(l.productId) ?? { qty: 0, freeQty: 0, sugar };
         m.qty += qty;
         m.freeQty += free;
+        m.sugar = sugar;
         merged.set(l.productId, m);
       }
 
@@ -71,6 +73,7 @@ export async function POST(req: Request) {
           qty: m.qty,
           freeQty: b.type === "recurring" ? 0 : m.freeQty,
           loyaltyThreshold: p.loyaltyThreshold,
+          sugar: m.sugar,
         });
       }
       const note = cleanText(b.note, 200);
@@ -80,7 +83,7 @@ export async function POST(req: Request) {
         const rec: RecurringOrder = {
           id: uid("r_"),
           shopId: shop.id,
-          lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, nameAr: l.nameAr })),
+          lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, nameAr: l.nameAr, sugar: l.sugar })),
           timeOfDay: validateTime(b.recurring?.timeOfDay),
           days: validateDays(b.recurring?.days),
           paused: false,
