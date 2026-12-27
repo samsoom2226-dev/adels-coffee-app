@@ -19,9 +19,13 @@ let dbPath =
   (process.env.VERCEL ? TMP_DB_PATH : path.join(process.cwd(), "data", "db.json"));
 
 function supabaseConfig() {
-  const url = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+  const url = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/\/$/, "");
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
   return url && key ? { url, key } : null;
+}
+
+export function storageMode(): "supabase" | "file" {
+  return supabaseConfig() ? "supabase" : "file";
 }
 
 async function sbFetch(cfg: { url: string; key: string }, init: RequestInit & { query?: string } = {}) {
