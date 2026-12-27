@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { fmtMoney, SUGAR_SHORT } from "@/lib/labels";
+import { fmtMoney, SUGAR_LABEL, SUGAR_SHORT } from "@/lib/labels";
 import { SUGAR_LEVELS, type LoyaltyRecord, type Product, type SugarLevel } from "@/lib/types";
 import { useCart } from "./providers/CartProvider";
-import { ProgressBar, Stepper } from "./ui";
+import { ProgressBar } from "./ui";
 
 export function LoyaltyLine({ product, record }: { product: Product; record?: LoyaltyRecord }) {
   const th = Math.max(1, product.loyaltyThreshold);
@@ -24,16 +24,16 @@ export function LoyaltyLine({ product, record }: { product: Product; record?: Lo
 }
 
 export function ProductCard({ product, record }: { product: Product; record?: LoyaltyRecord }) {
-  const { lines, add, setQty, setSugar } = useCart();
-  const line = lines.find((l) => l.productId === product.id);
-  const qty = line?.qty ?? 0;
+  const { lines, add, setQty } = useCart();
+  const inCart = lines.filter((l) => l.productId === product.id);
   const [pickedSugar, setPickedSugar] = useState<SugarLevel>("medium");
-  const sugar = line?.sugar ?? pickedSugar;
+  const [justAdded, setJustAdded] = useState(false);
   const off = !product.isAvailable;
 
-  function chooseSugar(lvl: SugarLevel) {
-    setPickedSugar(lvl);
-    if (qty > 0) setSugar(product.id, lvl);
+  function handleAdd() {
+    add(product.id, 1, pickedSugar);
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 700);
   }
 
   return (
@@ -51,27 +51,30 @@ export function ProductCard({ product, record }: { product: Product; record?: Lo
         <div className="shrink-0">
           {off ? (
             <span className="inline-block rounded-xl bg-stone-200 px-3 py-2 font-bold text-stone-700">نفد حالياً</span>
-          ) : qty > 0 ? (
-            <Stepper value={qty} onChange={(v) => setQty(product.id, v, sugar)} label={`كمية ${product.nameAr}`} />
           ) : (
-            <button className="btn-primary px-6" onClick={() => add(product.id, 1, sugar)}>
-              + أضف
+            <button
+              type="button"
+              className={`px-5 ${justAdded ? "btn-accent" : "btn-primary"}`}
+              onClick={handleAdd}
+            >
+              {justAdded ? "✓ أُضيف" : "+ أضف"}
             </button>
           )}
         </div>
       </div>
+
       {!off && (
-        <div className="mt-3 space-y-1.5">
-          <div className="text-xs font-bold text-stone-500">مستوى السكر</div>
+        <div className="mt-3 space-y-2">
+          <div className="text-xs font-bold text-stone-500">اختر مستوى السكر ثم اضغط «+ أضف»</div>
           <div className="grid grid-cols-4 gap-1.5">
             {SUGAR_LEVELS.map((lvl) => {
-              const active = sugar === lvl;
+              const active = pickedSugar === lvl;
               return (
                 <button
                   key={lvl}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => chooseSugar(lvl)}
+                  onClick={() => setPickedSugar(lvl)}
                   className={`min-h-10 rounded-xl px-1.5 text-sm font-bold ring-2 transition ${
                     active
                       ? "bg-brand-800 text-white ring-brand-800"
@@ -83,8 +86,40 @@ export function ProductCard({ product, record }: { product: Product; record?: Lo
               );
             })}
           </div>
+
+          {inCart.length > 0 && (
+            <div className="space-y-1.5 rounded-2xl bg-brand-50 p-2.5 ring-1 ring-brand-200">
+              <div className="text-xs font-bold text-brand-800">في السلة الآن:</div>
+              {inCart.map((l) => (
+                <div key={`${l.productId}:${l.sugar}`} className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-extrabold text-brand-900">
+                    {l.qty}× {SUGAR_LABEL[l.sugar]}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      className="grid h-8 w-8 place-items-center rounded-lg bg-white text-lg font-bold text-brand-900 ring-1 ring-brand-200"
+                      onClick={() => setQty(l.productId, l.qty + 1, l.sugar)}
+                      aria-label="زيادة"
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      className="grid h-8 w-8 place-items-center rounded-lg bg-white text-lg font-bold text-brand-900 ring-1 ring-brand-200"
+                      onClick={() => setQty(l.productId, l.qty - 1, l.sugar)}
+                      aria-label="إنقاص"
+                    >
+                      −
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
+
       <LoyaltyLine product={product} record={record} />
     </div>
   );

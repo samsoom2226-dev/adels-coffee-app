@@ -43,8 +43,8 @@ export function RecurringUpcoming({ pin }: { pin: string }) {
             {r.today.generated && r.today.activeDay && " — طلب اليوم في القائمة"}
           </div>
           <ul className="flex flex-wrap gap-2">
-            {r.lineInfo.map((l) => (
-              <li key={l.productId} className={`rounded-xl px-3 py-1 font-bold ${l.available ? "bg-brand-50" : "bg-red-50 text-red-700 line-through"}`}>
+            {r.lineInfo.map((l, i) => (
+              <li key={`${l.productId}-${l.sugar ?? "m"}-${i}`} className={`rounded-xl px-3 py-1 font-bold ${l.available ? "bg-brand-50" : "bg-red-50 text-red-700 line-through"}`}>
                 {l.qty}× {l.nameAr}
                 {l.sugar && <span className="ms-1 text-xs text-brand-700">({SUGAR_LABEL[l.sugar]})</span>}
               </li>

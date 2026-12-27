@@ -217,8 +217,8 @@ export function OrdersQueue({ pin, onCounts }: { pin: string; onCounts: (n: numb
                 </div>
 
                 <ul className="space-y-1.5 text-lg">
-                  {o.lines.map((l) => (
-                    <li key={l.productId} className="flex flex-wrap items-center justify-between gap-2">
+                  {o.lines.map((l, i) => (
+                    <li key={`${l.productId}-${l.sugar ?? "m"}-${i}`} className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-extrabold">
                         {l.qty}× {l.nameAr}
                         {l.freeQty > 0 && <span className="ms-2 text-sm text-emerald-700">({l.freeQty} مجاني)</span>}

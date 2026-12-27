@@ -19,18 +19,22 @@ function thresholdFor(db: DB, line: OrderLine) {
 
 /** Reserve earned free cups when an order is placed. Throws if balance would go negative. */
 export function reserveFree(db: DB, shopId: string, lines: OrderLine[]) {
+  const needed = new Map<string, { qty: number; nameAr: string }>();
   for (const line of lines) {
     if (line.freeQty <= 0) continue;
-    const rec = getRecord(db, shopId, line.productId);
-    if (rec.freeAvailable < line.freeQty) {
-      throw new ApiError(409, `رصيد الأكواب المجانية لـ «${line.nameAr}» غير كافٍ (المتاح ${rec.freeAvailable})`);
+    const prev = needed.get(line.productId);
+    needed.set(line.productId, { qty: (prev?.qty ?? 0) + line.freeQty, nameAr: line.nameAr });
+  }
+  for (const [productId, { qty, nameAr }] of needed) {
+    const rec = getRecord(db, shopId, productId);
+    if (rec.freeAvailable < qty) {
+      throw new ApiError(409, `رصيد الأكواب المجانية لـ «${nameAr}» غير كافٍ (المتاح ${rec.freeAvailable})`);
     }
   }
-  for (const line of lines) {
-    if (line.freeQty <= 0) continue;
-    const rec = getRecord(db, shopId, line.productId);
-    rec.freeAvailable -= line.freeQty;
-    rec.freeRedeemed += line.freeQty;
+  for (const [productId, { qty }] of needed) {
+    const rec = getRecord(db, shopId, productId);
+    rec.freeAvailable -= qty;
+    rec.freeRedeemed += qty;
   }
 }
 

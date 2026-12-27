@@ -58,9 +58,10 @@ export function validateRecurringLines(db: DB, lines: unknown): RecurringLine[] 
     if (!p || p.isArchived) throw new ApiError(409, "أحد الأصناف لم يعد في القائمة");
     const qty = Math.floor(Number(l.qty));
     if (!Number.isFinite(qty) || qty < 1 || qty > 100) throw new ApiError(400, "الكمية غير صحيحة");
-    const prev = merged.get(p.id);
-    const sugar: SugarLevel | undefined = l.sugar && SUGAR_LEVELS.includes(l.sugar) ? l.sugar : prev?.sugar;
-    merged.set(p.id, { productId: p.id, nameAr: p.nameAr, qty: (prev?.qty ?? 0) + qty, sugar });
+    const sugar: SugarLevel | undefined = l.sugar && SUGAR_LEVELS.includes(l.sugar) ? l.sugar : undefined;
+    const key = `${p.id}:${sugar ?? "default"}`;
+    const prev = merged.get(key);
+    merged.set(key, { productId: p.id, nameAr: p.nameAr, qty: (prev?.qty ?? 0) + qty, sugar });
   }
   return [...merged.values()];
 }

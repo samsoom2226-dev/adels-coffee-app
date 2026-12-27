@@ -28,8 +28,8 @@ function OrderCard({ order, onReorder, onCancel }: { order: Order; onReorder: ()
         <span>{order.scheduledFor ? `موعد التوصيل: ${formatDateTime(order.scheduledFor)}` : formatDateTime(order.createdAt)}</span>
       </div>
       <ul className="space-y-1">
-        {order.lines.map((l) => (
-          <li key={l.productId} className="flex justify-between gap-2">
+        {order.lines.map((l, i) => (
+          <li key={`${l.productId}-${l.sugar ?? "m"}-${i}`} className="flex justify-between gap-2">
             <span className="font-bold">
               {l.qty}× {l.nameAr}
               {l.sugar && <span className="ms-1.5 rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-900">{SUGAR_LABEL[l.sugar]}</span>}

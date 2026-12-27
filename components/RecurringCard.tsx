@@ -72,8 +72,8 @@ export function RecurringCard({
       </div>
 
       <ul className="space-y-1">
-        {rec.lineInfo.map((l) => (
-          <li key={l.productId} className={`flex justify-between gap-2 ${l.available ? "" : "text-red-700"}`}>
+        {rec.lineInfo.map((l, i) => (
+          <li key={`${l.productId}-${l.sugar ?? "m"}-${i}`} className={`flex justify-between gap-2 ${l.available ? "" : "text-red-700"}`}>
             <span className="font-bold">
               {l.qty}× {l.nameAr}
               {l.sugar && <span className="ms-1.5 rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-900">{SUGAR_LABEL[l.sugar]}</span>}
@@ -106,14 +106,19 @@ export function RecurringCard({
           </div>
           <div className="space-y-2">
             <div className="label">الأصناف</div>
-            {lines.map((l) => (
-              <div key={l.productId} className="flex items-center justify-between gap-2">
-                <span className="font-bold">{l.nameAr}</span>
+            {lines.map((l, idx) => (
+              <div key={`${l.productId}-${l.sugar ?? "m"}-${idx}`} className="flex items-center justify-between gap-2">
+                <span className="font-bold">
+                  {l.nameAr}
+                  {l.sugar && <span className="ms-1 text-xs text-brand-700">({SUGAR_LABEL[l.sugar]})</span>}
+                </span>
                 <Stepper
                   value={l.qty}
                   min={0}
                   onChange={(v) =>
-                    setLines((prev) => (v <= 0 ? prev.filter((x) => x.productId !== l.productId) : prev.map((x) => (x.productId === l.productId ? { ...x, qty: v } : x))))
+                    setLines((prev) =>
+                      v <= 0 ? prev.filter((_, i) => i !== idx) : prev.map((x, i) => (i === idx ? { ...x, qty: v } : x))
+                    )
                   }
                 />
               </div>

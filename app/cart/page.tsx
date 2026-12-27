@@ -113,8 +113,12 @@ function Cart() {
       <div className="space-y-3">
         {rows.map(({ line, product, freeAvail, problem }) => {
           const sugar = line.sugar ?? "medium";
+          const otherFree = cart.lines
+            .filter((x) => x.productId === line.productId && (x.sugar ?? "medium") !== sugar)
+            .reduce((s, x) => s + x.freeQty, 0);
+          const maxFree = Math.max(0, Math.min(freeAvail - otherFree, line.qty));
           return (
-            <div key={line.productId} className={`card ${problem ? "ring-2 ring-red-300" : ""}`}>
+            <div key={`${line.productId}:${sugar}`} className={`card ${problem ? "ring-2 ring-red-300" : ""}`}>
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="text-lg font-extrabold">{product?.nameAr ?? "صنف محذوف"}</div>
@@ -122,9 +126,9 @@ function Cart() {
                   {problem && <div className="font-bold text-red-700">⚠️ {problem}</div>}
                 </div>
                 {problem ? (
-                  <button className="btn-danger min-h-11 px-4" onClick={() => cart.remove(line.productId)}>إزالة</button>
+                  <button className="btn-danger min-h-11 px-4" onClick={() => cart.remove(line.productId, sugar)}>إزالة</button>
                 ) : (
-                  <Stepper value={line.qty} onChange={(v) => cart.setQty(line.productId, v)} />
+                  <Stepper value={line.qty} onChange={(v) => cart.setQty(line.productId, v, sugar)} />
                 )}
               </div>
               {!problem && (
@@ -138,7 +142,7 @@ function Cart() {
                           key={lvl}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => cart.setSugar(line.productId, lvl)}
+                          onClick={() => cart.setSugar(line.productId, sugar, lvl)}
                           className={`min-h-10 rounded-xl px-1.5 text-sm font-bold ring-2 transition ${
                             active
                               ? "bg-brand-800 text-white ring-brand-800"
@@ -152,15 +156,15 @@ function Cart() {
                   </div>
                 </div>
               )}
-              {useFree && !problem && freeAvail > 0 && (
+              {useFree && !problem && maxFree > 0 && (
                 <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-emerald-50 p-2 ps-3 ring-1 ring-emerald-200">
                   <div className="text-sm font-bold text-emerald-900">
-                    🎁 أكواب مجانية ({Math.min(freeAvail, line.qty)} متاح)
+                    🎁 أكواب مجانية ({maxFree} متاح)
                   </div>
                   <Stepper
                     value={line.freeQty}
-                    max={Math.min(freeAvail, line.qty)}
-                    onChange={(v) => cart.setFree(line.productId, v)}
+                    max={maxFree}
+                    onChange={(v) => cart.setFree(line.productId, v, sugar)}
                     label="أكواب مجانية"
                   />
                 </div>

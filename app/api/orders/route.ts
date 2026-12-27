@@ -43,25 +43,25 @@ export async function POST(req: Request) {
       if (!shop.locationNote?.trim()) throw new ApiError(400, "أضف وصف موقع التوصيل من صفحة الحساب");
       if (!Array.isArray(b.lines) || !b.lines.length) throw new ApiError(400, "السلة فارغة");
 
-      // Merge duplicate lines and validate quantities.
-      const merged = new Map<string, { qty: number; freeQty: number; sugar: SugarLevel }>();
+      // Merge duplicate (productId + sugar) lines and validate quantities.
+      const merged = new Map<string, { productId: string; qty: number; freeQty: number; sugar: SugarLevel }>();
       for (const l of b.lines) {
         const qty = Math.floor(Number(l.qty));
         const free = Math.floor(Number(l.freeQty ?? 0));
         if (!Number.isFinite(qty) || qty < 1 || qty > 100) throw new ApiError(400, "الكمية غير صحيحة");
         if (!Number.isFinite(free) || free < 0) throw new ApiError(400, "عدد الأكواب المجانية غير صحيح");
         const sugar: SugarLevel = l.sugar && SUGAR_LEVELS.includes(l.sugar) ? l.sugar : "medium";
-        const m = merged.get(l.productId) ?? { qty: 0, freeQty: 0, sugar };
+        const key = `${l.productId}:${sugar}`;
+        const m = merged.get(key) ?? { productId: l.productId, qty: 0, freeQty: 0, sugar };
         m.qty += qty;
         m.freeQty += free;
-        m.sugar = sugar;
-        merged.set(l.productId, m);
+        merged.set(key, m);
       }
 
       // Validate against the CURRENT menu (handles edited / removed / out-of-stock items).
       const lines: OrderLine[] = [];
-      for (const [pid, m] of merged) {
-        const p = db.products.find((x) => x.id === pid);
+      for (const m of merged.values()) {
+        const p = db.products.find((x) => x.id === m.productId);
         if (!p || p.isArchived) throw new ApiError(409, "أحد الأصناف لم يعد في القائمة — حدّث السلة");
         if (!p.isAvailable) throw new ApiError(409, `«${p.nameAr}» نفد حالياً — أزله من السلة`);
         if (m.freeQty > m.qty) throw new ApiError(400, "الأكواب المجانية أكثر من الكمية");
