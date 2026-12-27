@@ -14,8 +14,8 @@ export interface CartLine {
 interface Ctx {
   lines: CartLine[];
   count: number;
-  add: (productId: string, n?: number) => void;
-  setQty: (productId: string, qty: number) => void;
+  add: (productId: string, n?: number, sugar?: SugarLevel) => void;
+  setQty: (productId: string, qty: number, sugar?: SugarLevel) => void;
   setFree: (productId: string, freeQty: number) => void;
   setSugar: (productId: string, sugar: SugarLevel) => void;
   remove: (productId: string) => void;
@@ -51,13 +51,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     if (loaded) localStorage.setItem(KEY, JSON.stringify({ shopId, lines }));
   }, [lines, loaded, shopId]);
 
-  const setQty = useCallback((productId: string, qty: number) => {
+  const setQty = useCallback((productId: string, qty: number, sugar?: SugarLevel) => {
     setLines((prev) => {
       const q = Math.max(0, Math.min(100, Math.floor(qty)));
       if (q === 0) return prev.filter((l) => l.productId !== productId);
       const exists = prev.some((l) => l.productId === productId);
-      if (!exists) return [...prev, { productId, qty: q, freeQty: 0, sugar: "medium" }];
-      return prev.map((l) => (l.productId === productId ? { ...l, qty: q, freeQty: Math.min(l.freeQty, q) } : l));
+      if (!exists) return [...prev, { productId, qty: q, freeQty: 0, sugar: sugar ?? "medium" }];
+      return prev.map((l) =>
+        l.productId === productId
+          ? { ...l, qty: q, freeQty: Math.min(l.freeQty, q), ...(sugar ? { sugar } : {}) }
+          : l
+      );
     });
   }, []);
 
@@ -65,7 +69,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     () => ({
       lines,
       count: lines.reduce((s, l) => s + l.qty, 0),
-      add: (id, n = 1) => setQty(id, (lines.find((l) => l.productId === id)?.qty ?? 0) + n),
+      add: (id, n = 1, sugar) => setQty(id, (lines.find((l) => l.productId === id)?.qty ?? 0) + n, sugar),
       setQty,
       setFree: (id, f) =>
         setLines((prev) =>

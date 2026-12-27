@@ -1,7 +1,8 @@
 "use client";
 
-import { fmtMoney } from "@/lib/labels";
-import type { LoyaltyRecord, Product } from "@/lib/types";
+import { useState } from "react";
+import { fmtMoney, SUGAR_SHORT } from "@/lib/labels";
+import { SUGAR_LEVELS, type LoyaltyRecord, type Product, type SugarLevel } from "@/lib/types";
 import { useCart } from "./providers/CartProvider";
 import { ProgressBar, Stepper } from "./ui";
 
@@ -23,9 +24,17 @@ export function LoyaltyLine({ product, record }: { product: Product; record?: Lo
 }
 
 export function ProductCard({ product, record }: { product: Product; record?: LoyaltyRecord }) {
-  const { lines, add, setQty } = useCart();
-  const qty = lines.find((l) => l.productId === product.id)?.qty ?? 0;
+  const { lines, add, setQty, setSugar } = useCart();
+  const line = lines.find((l) => l.productId === product.id);
+  const qty = line?.qty ?? 0;
+  const [pickedSugar, setPickedSugar] = useState<SugarLevel>("medium");
+  const sugar = line?.sugar ?? pickedSugar;
   const off = !product.isAvailable;
+
+  function chooseSugar(lvl: SugarLevel) {
+    setPickedSugar(lvl);
+    if (qty > 0) setSugar(product.id, lvl);
+  }
 
   return (
     <div className={`card ${off ? "opacity-60" : ""}`}>
@@ -43,14 +52,39 @@ export function ProductCard({ product, record }: { product: Product; record?: Lo
           {off ? (
             <span className="inline-block rounded-xl bg-stone-200 px-3 py-2 font-bold text-stone-700">نفد حالياً</span>
           ) : qty > 0 ? (
-            <Stepper value={qty} onChange={(v) => setQty(product.id, v)} label={`كمية ${product.nameAr}`} />
+            <Stepper value={qty} onChange={(v) => setQty(product.id, v, sugar)} label={`كمية ${product.nameAr}`} />
           ) : (
-            <button className="btn-primary px-6" onClick={() => add(product.id)}>
+            <button className="btn-primary px-6" onClick={() => add(product.id, 1, sugar)}>
               + أضف
             </button>
           )}
         </div>
       </div>
+      {!off && (
+        <div className="mt-3 space-y-1.5">
+          <div className="text-xs font-bold text-stone-500">مستوى السكر</div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {SUGAR_LEVELS.map((lvl) => {
+              const active = sugar === lvl;
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => chooseSugar(lvl)}
+                  className={`min-h-10 rounded-xl px-1.5 text-sm font-bold ring-2 transition ${
+                    active
+                      ? "bg-brand-800 text-white ring-brand-800"
+                      : "bg-brand-50 text-brand-900 ring-brand-200 hover:bg-brand-100"
+                  }`}
+                >
+                  {SUGAR_SHORT[lvl]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <LoyaltyLine product={product} record={record} />
     </div>
   );
