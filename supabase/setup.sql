@@ -8,4 +8,5 @@ create table if not exists public.adels_coffee_state (
 );
 
 alter table public.adels_coffee_state enable row level security;
--- Server routes use SUPABASE_SERVICE_ROLE_KEY (which bypasses RLS), keeping public access locked down.
+grant all on table public.adels_coffee_state to service_role;
+-- Server routes use SUPABASE_SERVICE_ROLE_KEY / SUPABASE_SECRET_KEY (which bypasses RLS), keeping public access locked down.

@@ -20,7 +20,7 @@ let dbPath =
 
 function supabaseConfig() {
   const url = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/\/$/, "");
-  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || "").trim();
   return url && key ? { url, key } : null;
 }
 
@@ -30,12 +30,15 @@ export function storageMode(): "supabase" | "file" {
 
 async function sbFetch(cfg: { url: string; key: string }, init: RequestInit & { query?: string } = {}) {
   const { query = "", ...rest } = init;
+  const isJwt = cfg.key.split(".").length === 3;
+  const authHeaders: Record<string, string> = isJwt
+    ? { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` }
+    : { apikey: cfg.key };
   const res = await fetch(`${cfg.url}/rest/v1/adels_coffee_state${query}`, {
     ...rest,
     cache: "no-store",
     headers: {
-      apikey: cfg.key,
-      Authorization: `Bearer ${cfg.key}`,
+      ...authHeaders,
       "Content-Type": "application/json",
       ...(rest.headers || {}),
     },
