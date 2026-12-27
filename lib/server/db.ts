@@ -6,21 +6,61 @@ import type { DB } from "../types";
 import { seed } from "./seed";
 
 /**
- * Zero-config persistence: a single JSON file (default ./data/db.json locally,
- * or /tmp/adels-coffee-db.json on Vercel serverless where /var/task is read-only),
- * auto-seeded on first access. All reads/writes are synchronous so a mutation
- * (load → change → save) is atomic within the Node process. Writes go to a temp
- * file then rename, so a crash never leaves a half-written database.
- *
- * For durable multi-instance / serverless production, swap these functions for
- * Supabase (see supabase/migrations/0001_init.sql).
+ * Persistence layer:
+ * 1. When SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY
+ *    are set, persists to the `adels_coffee_state` table in Supabase Postgres
+ *    (see supabase/setup.sql).
+ * 2. Otherwise falls back to a local JSON file (./data/db.json locally, or
+ *    /tmp/adels-coffee-db.json on Vercel serverless), auto-seeded on first access.
  */
 const TMP_DB_PATH = path.join(os.tmpdir(), "adels-coffee-db.json");
 let dbPath =
   process.env.DATA_FILE ||
   (process.env.VERCEL ? TMP_DB_PATH : path.join(process.cwd(), "data", "db.json"));
 
-function save(db: DB) {
+function supabaseConfig() {
+  const url = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+  return url && key ? { url, key } : null;
+}
+
+async function sbFetch(cfg: { url: string; key: string }, init: RequestInit & { query?: string } = {}) {
+  const { query = "", ...rest } = init;
+  const res = await fetch(`${cfg.url}/rest/v1/adels_coffee_state${query}`, {
+    ...rest,
+    cache: "no-store",
+    headers: {
+      apikey: cfg.key,
+      Authorization: `Bearer ${cfg.key}`,
+      "Content-Type": "application/json",
+      ...(rest.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Supabase (${res.status}): ${body || res.statusText}`);
+  }
+  return res;
+}
+
+async function readSupabase(cfg: { url: string; key: string }): Promise<DB> {
+  const res = await sbFetch(cfg, { query: "?id=eq.main&select=data" });
+  const rows = (await res.json()) as { data: DB }[];
+  if (rows.length && rows[0]?.data) return rows[0].data;
+  const initial = seed();
+  await saveSupabase(cfg, initial);
+  return initial;
+}
+
+async function saveSupabase(cfg: { url: string; key: string }, db: DB) {
+  await sbFetch(cfg, {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({ id: "main", data: db, updated_at: new Date().toISOString() }),
+  });
+}
+
+function saveFile(db: DB) {
   const writeTo = (target: string) => {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const tmp = `${target}.${process.pid}.tmp`;
@@ -40,19 +80,26 @@ function save(db: DB) {
   }
 }
 
-export function readDb(): DB {
+function readFile(): DB {
   if (!fs.existsSync(dbPath)) {
     const db = seed();
-    save(db);
+    saveFile(db);
     return db;
   }
   return JSON.parse(fs.readFileSync(dbPath, "utf8")) as DB;
 }
 
+export async function readDb(): Promise<DB> {
+  const cfg = supabaseConfig();
+  return cfg ? readSupabase(cfg) : readFile();
+}
+
 /** Run `fn` against the DB and persist only if it doesn't throw. */
-export function mutate<T>(fn: (db: DB) => T): T {
-  const db = readDb();
+export async function mutate<T>(fn: (db: DB) => T): Promise<T> {
+  const cfg = supabaseConfig();
+  const db = cfg ? await readSupabase(cfg) : readFile();
   const result = fn(db);
-  save(db);
+  if (cfg) await saveSupabase(cfg, db);
+  else saveFile(db);
   return result;
 }

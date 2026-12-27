@@ -3,9 +3,9 @@ import { readDb } from "@/lib/server/db";
 import { handle } from "@/lib/server/http";
 
 export async function GET(req: Request) {
-  return handle(() => {
+  return handle(async () => {
     requireAdmin(req);
-    const db = readDb();
+    const db = await readDb();
     const shops = db.shops
       .map((s) => {
         const orders = db.orders.filter((o) => o.shopId === s.id);

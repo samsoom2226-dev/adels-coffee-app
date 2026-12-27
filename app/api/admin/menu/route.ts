@@ -6,9 +6,9 @@ import { validateProduct } from "@/lib/server/validate";
 import type { Product } from "@/lib/types";
 
 export async function GET(req: Request) {
-  return handle(() => {
+  return handle(async () => {
     requireAdmin(req);
-    const products = readDb().products.sort((a, b) => a.sortOrder - b.sortOrder);
+    const products = (await readDb()).products.sort((a, b) => a.sortOrder - b.sortOrder);
     return { products };
   });
 }

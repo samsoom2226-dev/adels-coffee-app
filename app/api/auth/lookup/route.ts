@@ -7,7 +7,7 @@ export async function POST(req: Request) {
   return handle(async () => {
     const b = await readBody(req);
     const phone = normalizePhone(b.phone);
-    const shop = readDb().shops.find((s) => s.phone === phone);
+    const shop = (await readDb()).shops.find((s) => s.phone === phone);
     return { exists: !!shop, hasPin: !!shop?.pinHash, shopName: shop?.name ?? null };
   });
 }

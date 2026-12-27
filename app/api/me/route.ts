@@ -3,7 +3,7 @@ import { mutate, readDb } from "@/lib/server/db";
 import { ApiError, cleanText, handle, optionalCoord, readBody } from "@/lib/server/http";
 
 export async function GET(req: Request) {
-  return handle(() => ({ shop: publicShop(requireShop(req, readDb())) }));
+  return handle(async () => ({ shop: publicShop(requireShop(req, await readDb())) }));
 }
 
 /** Update shop profile / delivery location / PIN. */
