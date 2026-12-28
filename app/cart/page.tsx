@@ -59,7 +59,7 @@ function Cart() {
     setError(null);
     setBusy(true);
     try {
-      const r = await api<{ order?: { number: number }; startsFrom?: string }>("/api/orders", {
+      const r = await api<{ order?: { number: number }; startsFrom?: string; createdNow?: boolean }>("/api/orders", {
         method: "POST",
         token: session!.token,
         body: {
@@ -75,9 +75,11 @@ function Cart() {
       cart.setNotice(null);
       const msg = r.order
         ? `تم إرسال الطلب #${r.order.number} ✅`
-        : r.startsFrom === "tomorrow"
-          ? "تم حفظ الطلب اليومي ✅ يبدأ من الغد (فات وقت تحضير اليوم)"
-          : "تم حفظ الطلب اليومي ✅";
+        : r.createdNow
+          ? "تم حفظ الطلب اليومي ✅ وأُرسل طلب اليوم للمقهى الآن"
+          : r.startsFrom === "tomorrow"
+            ? "تم حفظ الطلب اليومي ✅ يبدأ من الغد (مرّ وقت اليوم)"
+            : "تم حفظ الطلب اليومي ✅ سيُرسل قبل الموعد بـ 30 دقيقة";
       router.push(`/orders?msg=${encodeURIComponent(msg)}${r.order ? "" : "#recurring"}`);
     } catch (e) {
       setError((e as Error).message);

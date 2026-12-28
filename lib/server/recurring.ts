@@ -72,13 +72,14 @@ export function materializeRecurring(db: DB, now = Date.now()) {
 }
 
 /**
- * If a schedule change / resume lands inside today's cutoff window, today's
- * occurrence is passed so we never fire a surprise order right away.
+ * If a new or edited recurring schedule's time for today has already passed
+ * (or today's instance was already generated), start from tomorrow so we never
+ * fire a stale past order. If today's time is still in the future, allow today.
  */
 export function protectTodayAfterChange(rec: RecurringOrder, now = Date.now()) {
   const today = localDateStr(new Date(now));
   if (rec.lastGeneratedDate === today) return "tomorrow" as const;
-  if (rec.days.includes(weekdayOfDateStr(today)) && now >= dueMs(rec, today) - CUT_MS) {
+  if (rec.days.includes(weekdayOfDateStr(today)) && now >= dueMs(rec, today)) {
     rec.lastGeneratedDate = today;
     return "tomorrow" as const;
   }
