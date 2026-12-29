@@ -3,13 +3,15 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import type { DB } from "../types";
+import { ApiError } from "./http";
 import { seed } from "./seed";
 
 /**
  * Persistence layer:
  * 1. When SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY
  *    are set, persists to the `adels_coffee_state` table in Supabase Postgres
- *    (see supabase/setup.sql).
+ *    using optimistic concurrency (CAS on updated_at) and skips writes when
+ *    nothing changed — preventing polling GETs from overwriting concurrent orders.
  * 2. Otherwise falls back to a local JSON file (./data/db.json locally, or
  *    /tmp/adels-coffee-db.json on Vercel serverless), auto-seeded on first access.
  */
@@ -18,7 +20,9 @@ let dbPath =
   process.env.DATA_FILE ||
   (process.env.VERCEL ? TMP_DB_PATH : path.join(process.cwd(), "data", "db.json"));
 
-function supabaseConfig() {
+type SbCfg = { url: string; key: string };
+
+function supabaseConfig(): SbCfg | null {
   const url = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/\/$/, "");
   const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || "").trim();
   return url && key ? { url, key } : null;
@@ -28,7 +32,7 @@ export function storageMode(): "supabase" | "file" {
   return supabaseConfig() ? "supabase" : "file";
 }
 
-async function sbFetch(cfg: { url: string; key: string }, init: RequestInit & { query?: string } = {}) {
+async function sbFetch(cfg: SbCfg, init: RequestInit & { query?: string } = {}) {
   const { query = "", ...rest } = init;
   const isJwt = cfg.key.split(".").length === 3;
   const authHeaders: Record<string, string> = isJwt
@@ -50,21 +54,44 @@ async function sbFetch(cfg: { url: string; key: string }, init: RequestInit & { 
   return res;
 }
 
-async function readSupabase(cfg: { url: string; key: string }): Promise<DB> {
-  const res = await sbFetch(cfg, { query: "?id=eq.main&select=data" });
-  const rows = (await res.json()) as { data: DB }[];
-  if (rows.length && rows[0]?.data) return rows[0].data;
+async function readSupabaseRow(cfg: SbCfg): Promise<{ db: DB; updatedAt: string }> {
+  const res = await sbFetch(cfg, { query: "?id=eq.main&select=data,updated_at" });
+  const rows = (await res.json()) as { data: DB; updated_at: string }[];
+  if (rows.length && rows[0]?.data) {
+    return { db: rows[0].data, updatedAt: rows[0].updated_at };
+  }
   const initial = seed();
-  await saveSupabase(cfg, initial);
-  return initial;
-}
-
-async function saveSupabase(cfg: { url: string; key: string }, db: DB) {
+  const now = new Date().toISOString();
+  // ignore-duplicates prevents concurrent cold starts from clobbering each other
   await sbFetch(cfg, {
     method: "POST",
-    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify({ id: "main", data: db, updated_at: new Date().toISOString() }),
+    headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+    body: JSON.stringify({ id: "main", data: initial, updated_at: now }),
   });
+  const check = await sbFetch(cfg, { query: "?id=eq.main&select=data,updated_at" });
+  const created = (await check.json()) as { data: DB; updated_at: string }[];
+  if (created.length && created[0]?.data) {
+    return { db: created[0].data, updatedAt: created[0].updated_at };
+  }
+  return { db: initial, updatedAt: now };
+}
+
+/**
+ * Compare-and-swap update on `updated_at`. Returns true if our write won,
+ * or false if another request updated the row concurrently (caller will retry).
+ */
+async function saveSupabaseCas(cfg: SbCfg, db: DB, prevUpdatedAt: string): Promise<boolean> {
+  const prevMs = Date.parse(prevUpdatedAt);
+  const nextMs = Math.max(Date.now(), Number.isFinite(prevMs) ? prevMs + 2 : 0);
+  const nextUpdatedAt = new Date(nextMs).toISOString();
+  const res = await sbFetch(cfg, {
+    method: "PATCH",
+    query: `?id=eq.main&updated_at=eq.${encodeURIComponent(prevUpdatedAt)}&select=updated_at`,
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ data: db, updated_at: nextUpdatedAt }),
+  });
+  const updated = (await res.json()) as { updated_at: string }[];
+  return updated.length > 0;
 }
 
 function saveFile(db: DB) {
@@ -98,15 +125,31 @@ function readFile(): DB {
 
 export async function readDb(): Promise<DB> {
   const cfg = supabaseConfig();
-  return cfg ? readSupabase(cfg) : readFile();
+  return cfg ? (await readSupabaseRow(cfg)).db : readFile();
 }
 
-/** Run `fn` against the DB and persist only if it doesn't throw. */
+/**
+ * Run `fn` against the DB and persist ONLY if `db` actually changed and `fn` didn't throw.
+ * Uses optimistic concurrency retries on Supabase so concurrent polls never erase new orders.
+ */
 export async function mutate<T>(fn: (db: DB) => T): Promise<T> {
   const cfg = supabaseConfig();
-  const db = cfg ? await readSupabase(cfg) : readFile();
-  const result = fn(db);
-  if (cfg) await saveSupabase(cfg, db);
-  else saveFile(db);
-  return result;
+  if (!cfg) {
+    const db = readFile();
+    const before = JSON.stringify(db);
+    const result = fn(db);
+    if (JSON.stringify(db) !== before) saveFile(db);
+    return result;
+  }
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const { db, updatedAt } = await readSupabaseRow(cfg);
+    const before = JSON.stringify(db);
+    const result = fn(db);
+    if (JSON.stringify(db) === before) return result;
+    const saved = await saveSupabaseCas(cfg, db, updatedAt);
+    if (saved) return result;
+    await new Promise((r) => setTimeout(r, 30 + Math.floor(Math.random() * 70)));
+  }
+  throw new ApiError(503, "النظام مشغول لحظة، حاول مرة أخرى");
 }

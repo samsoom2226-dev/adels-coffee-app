@@ -2,7 +2,7 @@ import { PREP_CUTOFF_MIN } from "@/lib/config";
 import { requireShop } from "@/lib/server/auth";
 import { mutate } from "@/lib/server/db";
 import { ApiError, cleanText, handle, readBody } from "@/lib/server/http";
-import { dueMs, materializeRecurring, protectTodayAfterChange, recurringView } from "@/lib/server/recurring";
+import { dueMs, findOrderForDate, materializeRecurring, protectTodayAfterChange, recurringView } from "@/lib/server/recurring";
 import { validateDays, validateRecurringLines, validateTime } from "@/lib/server/validate";
 import { localDateStr, weekdayOfDateStr } from "@/lib/time";
 
@@ -25,9 +25,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
       const now = Date.now();
       const today = localDateStr(new Date(now));
       const todayLocked = now >= dueMs(rec, today) - PREP_CUTOFF_MIN * 60000;
+      const todayOrder = findOrderForDate(db, rec.id, today);
 
       if (b.skipToday !== undefined) {
-        if (rec.lastGeneratedDate === today) throw new ApiError(409, "طلب اليوم أُرسل للتحضير بالفعل — يمكنك التواصل مع المقهى");
+        if (todayOrder) throw new ApiError(409, "طلب اليوم أُرسل للتحضير بالفعل — يمكنك التواصل مع المقهى");
         if (!rec.days.includes(weekdayOfDateStr(today))) throw new ApiError(400, "اليوم ليس من أيام هذا الطلب");
         if (todayLocked) throw new ApiError(409, `لا يمكن التعديل قبل أقل من ${PREP_CUTOFF_MIN} دقيقة من الموعد`);
         rec.skipDates = rec.skipDates.filter((d) => d !== today);
@@ -50,9 +51,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
         rec.paused = !!b.paused;
       }
 
-      const effectiveFrom = scheduleChanged || b.lines !== undefined ? protectTodayAfterChange(rec, now) : "today";
+      const effectiveFrom = scheduleChanged || b.lines !== undefined ? protectTodayAfterChange(db, rec, now) : "today";
       rec.updatedAt = new Date().toISOString();
-      return { recurring: recurringView(db, rec), effectiveFrom };
+      if (effectiveFrom === "today" && !rec.paused) {
+        materializeRecurring(db, now);
+      }
+      return { recurring: recurringView(db, rec, now), effectiveFrom };
     });
   });
 }
@@ -64,8 +68,9 @@ export async function DELETE(req: Request, { params }: Ctx) {
       const shop = requireShop(req, db);
       const rec = db.recurring.find((r) => r.id === id && r.shopId === shop.id);
       if (!rec) throw new ApiError(404, "الطلب المتكرر غير موجود");
+      const todayAlreadySent = Boolean(findOrderForDate(db, rec.id, localDateStr()));
       db.recurring = db.recurring.filter((r) => r.id !== id);
-      return { ok: true, todayAlreadySent: rec.lastGeneratedDate === localDateStr() };
+      return { ok: true, todayAlreadySent };
     })
   );
 }

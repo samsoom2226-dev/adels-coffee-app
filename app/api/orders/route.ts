@@ -111,7 +111,7 @@ export async function POST(req: Request) {
           createdAt: now,
           updatedAt: now,
         };
-        const startsFrom = protectTodayAfterChange(rec);
+        const startsFrom = protectTodayAfterChange(db, rec);
         db.recurring.push(rec);
         const createdNow = materializeRecurring(db) > 0;
         return { recurring: recurringView(db, rec), startsFrom, createdNow };

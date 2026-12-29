@@ -118,8 +118,12 @@ export interface RecurringOrder {
   paused: boolean;
   /** Local dates (YYYY-MM-DD) to skip. */
   skipDates: string[];
-  /** Last local date an order instance was generated (or intentionally passed). */
+  /** Last local date an actual order instance was created. */
   lastGeneratedDate: string | null;
+  /** Local date intentionally deferred to tomorrow (created/edited after due time). */
+  deferredDate?: string | null;
+  /** Local date missed past the grace window without creating an order. */
+  missedDate?: string | null;
   lastSkipReason: string | null;
   note: string | null;
   createdAt: string;
@@ -156,6 +160,9 @@ export interface RecurringView extends RecurringOrder {
     activeDay: boolean;
     skipped: boolean;
     generated: boolean;
+    orderNumber: number | null;
+    missed: boolean;
+    deferred: boolean;
     locked: boolean;
   };
   lineInfo: {

@@ -41,6 +41,19 @@ export function RecurringCard({
     }
   }
 
+  async function sendNow() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ order: { number: number } }>(`/api/recurring/${rec.id}/send`, { method: "POST", token });
+      onChanged(`تم إرسال طلب اليوم (#${r.order.number}) للمقهى ✅`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
     if (!confirm("حذف هذا الطلب اليومي نهائياً؟")) return;
     setBusy(true);
@@ -54,7 +67,8 @@ export function RecurringCard({
   }
 
   const t = rec.today;
-  const canSkip = t.activeDay && !t.generated && !t.locked && !rec.paused;
+  const canSkip = t.activeDay && !t.generated && !t.deferred && !t.missed && !t.locked && !rec.paused;
+  const canSendNow = !rec.paused && !t.generated && (t.activeDay || t.missed);
   const dailyTotal = rec.lineInfo.reduce((s, l) => s + (l.available && l.price ? l.price * l.qty : 0), 0);
 
   return (
@@ -90,9 +104,22 @@ export function RecurringCard({
           {rec.next.locked && " (قيد التحضير)"}
         </div>
       )}
-      {t.generated && t.activeDay && <Alert kind="info">طلب اليوم أُرسل للتحضير — التعديلات تسري من الغد.</Alert>}
+      {t.generated && (
+        <Alert kind="success">
+          طلب اليوم {t.orderNumber ? `(#${t.orderNumber}) ` : ""}أُرسل للمقهى ✅ — التعديلات تسري من الغد.
+        </Alert>
+      )}
+      {!t.generated && t.deferred && <Alert kind="info">يبدأ من الموعد القادم (مرّ وقت اليوم).</Alert>}
       {t.skipped && <Alert kind="warn">تم تخطي طلب اليوم.</Alert>}
-      {rec.lastSkipReason && <Alert kind="warn">{rec.lastSkipReason}</Alert>}
+      {!t.generated && t.missed && (
+        <Alert kind="warn">{rec.lastSkipReason || "لم يُرسل طلب اليوم بعد (تأخر عن موعده) — يمكنك إرساله الآن."}</Alert>
+      )}
+      {!t.generated && !t.missed && rec.lastSkipReason && <Alert kind="warn">{rec.lastSkipReason}</Alert>}
+      {canSendNow && !editing && (
+        <button type="button" className="btn-accent w-full" disabled={busy} onClick={sendNow}>
+          ⚡ أرسل طلب اليوم للمقهى الآن
+        </button>
+      )}
 
       {editing ? (
         <div className="space-y-3 rounded-2xl border-2 border-brand-200 p-3">
